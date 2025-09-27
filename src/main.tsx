@@ -1,4 +1,4 @@
-﻿﻿﻿import React, { Suspense, lazy } from 'react'
+﻿﻿﻿﻿﻿import React, { Suspense, lazy } from 'react'
 import ReactDOM from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import './index.css'
@@ -21,7 +21,8 @@ const router = createBrowserRouter([
       { path: 'about', lazy: () => import('@/routes/About') },
       { path: 'stories', lazy: () => import('@/routes/Stories') },
       { path: 'drive', lazy: () => import('@/routes/Drive') },
-      { path: 'series', lazy: () => import('@/routes/Series') },
+      { path: 'series', lazy: () => import('@/routes/Series') }, // Route for all series
+      { path: 'series/:seriesId', lazy: () => import('@/routes/SeriesPage') }, // Route for a specific series
       { path: 'ilui', lazy: () => import('@/routes/Ilui') },
       { path: 'contact', lazy: () => import('@/routes/Contact') },
       { path: 'faq', lazy: () => import('@/routes/Faq') },
@@ -42,7 +43,12 @@ const router = createBrowserRouter([
       { path: 'series/:seriesId', lazy: () => import('@/routes/SeriesEditAdmin') },
       { path: 'categories', lazy: () => import('@/routes/CategoriesAdmin') },
       { path: 'faq', lazy: () => import('@/routes/AdminFaq') },
+      { path: 'about', lazy: () => import('@/routes/AboutAdmin') },
       { path: 'memorials', lazy: () => import('@/routes/MemorialsAdmin') },
+      {
+        path: "sitemap",
+        lazy: () => import('./routes/AdminSitemap.tsx'),
+      },
     ],
   },
 ], {

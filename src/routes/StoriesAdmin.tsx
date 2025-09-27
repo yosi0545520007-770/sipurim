@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase'
 import ReactDatePicker from 'react-datepicker'
 import 'react-datepicker/dist/react-datepicker.css'
 import { HDate } from '@hebcal/core'
-import { Loader2 } from 'lucide-react'
+import { Loader2, ImageIcon } from 'lucide-react'
 /* --- Types --- */
 type Story = {
   id: string
@@ -17,6 +17,7 @@ type Story = {
   series_id: string | null
   series_order: number | null
   category_id: string | null
+  categories: { name: string } | null // For displaying category name
 }
 type Series = { id: string; title: string }
 type Category = { id: string; name: string }
@@ -153,6 +154,7 @@ export function Component() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState({
+    // Form state for editing/creating a story
     title: '',
     excerpt: '',
     image_url: '',
@@ -160,6 +162,9 @@ export function Component() {
     play_date: '',
     category_id: '',
   })
+
+  // State for filtering the list
+  const [categoryFilter, setCategoryFilter] = useState<string>('')
 
   async function loadDependencies() {
     try {
@@ -180,11 +185,16 @@ export function Component() {
     try {
       setLoading(true)
       setErr(null)
-      const { data, error } = await supabase
+      let query = supabase
         .from('stories')
-        .select('id,title,excerpt,image_url,audio_url,publish_at,play_date,updated_at,series_id,series_order,category_id')
+        .select('*, categories(name)') // Fetch category name
         .is('series_id', null) // <-- סינון להצגת סיפורים בודדים בלבד
         .order('updated_at', { ascending: false })
+
+      if (categoryFilter) {
+        query = query.eq('category_id', categoryFilter)
+      }
+      const { data, error } = await query
       if (error) throw error
       setList(data || [])
     } catch (e: any) {
@@ -196,8 +206,8 @@ export function Component() {
 
   useEffect(() => {
     loadDependencies()
-    loadStories()
-  }, [])
+    loadStories() // Re-fetch stories when filter changes
+  }, [categoryFilter])
 
   function startCreate() {
     setEditingId(null)
@@ -377,6 +387,22 @@ export function Component() {
         </button>
       </div>
 
+      <div className="flex items-center gap-3">
+        <label htmlFor="category-filter" className="text-sm">סנן לפי קטגוריה:</label>
+        <select
+          id="category-filter"
+          className="border rounded-lg p-2 bg-white text-sm"
+          value={categoryFilter}
+          onChange={e => setCategoryFilter(e.target.value)}
+        >
+          <option value="">כל הקטגוריות</option>
+          {categories.map(c => (
+            <option key={c.id} value={c.id}>{c.name}</option>
+          ))}
+        </select>
+      </div>
+
+
       {err && <div className="rounded-lg bg-red-50 text-red-700 p-3">{err}</div>}
       {msg && <div className="rounded-lg bg-green-50 text-green-700 p-3">{msg}</div>}
 
@@ -402,6 +428,7 @@ export function Component() {
                 <th className="p-3 text-center">תמונה</th>
                 <th className="p-3 text-center">שמע</th>
                 <th className="p-3 text-right">תאריך השמעה</th>
+                <th className="p-3 text-right">קטגוריה</th>
                 <th className="p-3 text-right">פעולות</th>
               </tr>
             </thead>
@@ -415,9 +442,18 @@ export function Component() {
                     <div className="font-medium">{s.title}</div>
                     {s.excerpt && <div className="text-xs text-gray-600 mt-1 line-clamp-2">{s.excerpt}</div>}
                   </td>
-                  <td className="p-3 text-center"><YesNo ok={!!s.image_url} /></td>
+                  <td className="p-3 text-center">
+                    {s.image_url ? (
+                      <img src={s.image_url} alt="" className="w-16 h-10 rounded object-cover mx-auto" />
+                    ) : (
+                      <div className="w-16 h-10 rounded bg-gray-100 flex items-center justify-center text-gray-400 mx-auto">
+                        <ImageIcon className="w-5 h-5" />
+                      </div>
+                    )}
+                  </td>
                   <td className="p-3 text-center"><YesNo ok={!!s.audio_url} /></td>
                   <td className="p-3">{s.play_date || '—'}</td>
+                  <td className="p-3 text-sm text-gray-600">{s.categories?.name || '—'}</td>
                   <td className="p-3">
                     <div className="flex flex-wrap gap-2 justify-end">
                       <button className="px-3 py-1 rounded-lg border" onClick={() => startEdit(s)}>
@@ -431,7 +467,7 @@ export function Component() {
                 </tr>
               ))}
               {list.length === 0 && (
-                <tr><td className="p-3 text-gray-500" colSpan={6}>לא נמצאו סיפורים.</td></tr>
+                <tr><td className="p-3 text-gray-500" colSpan={7}>לא נמצאו סיפורים.</td></tr>
               )}
             </tbody>
           </table>

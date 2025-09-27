@@ -7,7 +7,9 @@ function AdminRootLayout() {
     { to: '/admin/series', label: 'ניהול סדרות' },
     { to: '/admin/categories', label: 'ניהול קטגוריות' },
     { to: '/admin/faq', label: 'ניהול שאלות נפוצות' },
+    { to: '/admin/about', label: 'ניהול דף אודות' },
     { to: '/admin/memorials', label: 'ניהול הנצחות' },
+    { to: '/admin/sitemap', label: 'מפת אתר' },
   ]
 
   return (

@@ -1,4 +1,7 @@
-﻿﻿const HIGHLIGHTS = [
+﻿﻿﻿import { useEffect, useState } from 'react'
+import { supabase } from '@/lib/supabase'
+
+const HIGHLIGHTS = [
   {
     title: 'כל יום סיפור חדש!',
     description:
@@ -16,38 +19,19 @@
   },
 ]
 
-const FAQ = [
-  {
-    question: 'האם ניתן לגלוש עם רימון?',
-    answer: 'האתר חדש ולכן ייתכן שיחסם בתחילה. פשוט פונים לשירות הלקוחות של "רימון" ומבקשים לפתוח - לאחר מכן הגישה תהיה חופשית.',
-  },
-  {
-    question: 'האם צריך להירשם כדי לקבל הודעה על הסיפור היומי?',
-    answer: 'לא. מאשרים קבלת התראות מהאתר בלחיצה על הפעמון הקטן שמופיע בתחתית המסך וזה הכול.',
-  },
-  {
-    question: 'האם האתר בתשלום?',
-    answer: 'לא! האתר בחינם, ואפשר להאזין לכל הסיפורים ללא הגבלה.',
-  },
-  {
-    question: 'האם ניתן להקדיש סיפור?',
-    answer: 'כן. ניתן להקדיש סיפור להצלחה או לכל מטרה אחרת דרך יצירת קשר עם הצוות.',
-  },
-  {
-    question: 'האם יעלו סיפורי המשך?',
-    answer: 'בהחלט. האתר מתעדכן מעת לעת עם סיפורים חדשים.',
-  },
-  {
-    question: 'האם צריך להירשם לאתר?',
-    answer: 'לא. כדי לקבל סיפור יומי לנייד פשוט לוחצים על הפעמון האדום בתחתית המסך ומאפשרים התראות.',
-  },
-  {
-    question: 'האם אפשר לחפש סיפורים באתר?',
-    answer: 'כן. משתמשים בשורת החיפוש באתר ומוצאים את הסיפור שרוצים בלחיצת כפתור.',
-  },
-]
+type FaqItem = {
+  id: string
+  question: string
+  answer: string
+}
 
 export function Component() {
+  const [faq, setFaq] = useState<FaqItem[]>([])
+  useEffect(() => {
+    supabase.from('faq').select('id,question,answer').eq('is_published', true).order('sort_order').limit(7)
+      .then(({ data }) => setFaq(data || []))
+  }, [])
+
   return (
     <section dir="rtl" className="bg-gray-50">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-16">
@@ -100,7 +84,7 @@ export function Component() {
         <section className="space-y-6">
           <h2 className="text-2xl font-bold text-gray-900 text-center">שאלות נפוצות</h2>
           <div className="space-y-3 max-w-4xl mx-auto">
-            {FAQ.map((item) => (
+            {faq.map((item) => (
               <details key={item.question} className="group rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
                 <summary className="flex cursor-pointer items-center justify-between text-right text-lg font-semibold text-gray-900">
                   <span>{item.question}</span>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { usePush } from '@/lib/usePush'
 
-const SEEN_KEY = 'push_prompt_seen'
+const SEEN_KEY = 'push_prompt_seen_v2' // Changed key to force re-prompt
 
 export default function PushPrompt() {
   const [show, setShow] = useState(false)
@@ -30,12 +30,19 @@ export default function PushPrompt() {
   if (!show) return null
 
   return (
-    <div className="fixed top-3 left-1/2 -translate-x-1/2 z-[60]">
-      <div className="flex items-center gap-3 bg-white/95 backdrop-blur border rounded-full shadow-lg px-3 py-2" dir="rtl">
-        <img src="/logo.png" alt="לוגו" className="w-7 h-7 rounded-full object-cover" />
-        <div className="text-sm">רוצים לקבל עדכונים כשעולה סיפור חדש?</div>
-        <button onClick={onApprove} className="text-sm bg-blue-600 text-white rounded-full px-3 py-1">אישור</button>
-        <button onClick={onDismiss} className="text-sm text-gray-500 hover:text-gray-700 px-2" title="סגירה">✕</button>
+    <div className="fixed inset-0 bg-black/50 z-[60] grid place-items-center p-4" dir="rtl">
+      <div className="bg-white rounded-2xl shadow-xl p-8 text-center max-w-md w-full relative">
+        <button onClick={onDismiss} className="absolute top-2 left-2 p-2 text-gray-400 hover:text-gray-600 rounded-full" title="סגירה">✕</button>
+        <img src="/logo.png" alt="לוגו סיפורים" className="w-20 h-20 mx-auto mb-4" />
+        <h2 className="text-2xl font-bold text-gray-800 mb-2">
+          לחצו וקבלו סיפור יומי בשעה 19:00
+        </h2>
+        <p className="text-gray-600 mb-6">
+          הצטרפו לאלפי הורים וילדים וקבלו עדכון יומי עם סיפור חדש, ישירות למכשיר שלכם.
+        </p>
+        <button onClick={onApprove} className="w-full bg-blue-600 text-white rounded-full px-6 py-3 font-semibold text-lg shadow-lg hover:bg-blue-700 transition-transform hover:scale-105">
+          כן, אני רוצה סיפור יומי!
+        </button>
       </div>
     </div>
   )

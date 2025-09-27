@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { Link } from 'react-router-dom'
-import { Loader2, Plus, Music } from 'lucide-react'
-import type { User } from '@supabase/supabase-js'
+import { Loader2, Plus, Music, Trash2, Pencil, Check, X as CloseIcon } from 'lucide-react'
+import { useAuth } from '@/hooks/useAuth'
+import { toast } from 'react-hot-toast'
 
 type Playlist = {
   id: string
@@ -11,20 +12,19 @@ type Playlist = {
 }
 
 export function Component() {
-  const [user, setUser] = useState<User | null>(null)
+  const { user, loading: authLoading } = useAuth()
   const [playlists, setPlaylists] = useState<Playlist[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [newPlaylistName, setNewPlaylistName] = useState('')
   const [isCreating, setIsCreating] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editingName, setEditingName] = useState('')
 
   useEffect(() => {
-    const fetchUserAndPlaylists = async () => {
+    const fetchPlaylists = async () => {
       setLoading(true)
-      const { data: { user } } = await supabase.auth.getUser()
-      setUser(user)
-
-      if (user) {
+      if (user && !authLoading) {
         try {
           const { data, error: playlistError } = await supabase
             .from('playlists')
@@ -41,16 +41,8 @@ export function Component() {
       setLoading(false)
     }
 
-    fetchUserAndPlaylists()
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session?.user?.id !== user?.id) {
-        fetchUserAndPlaylists()
-      }
-    })
-
-    return () => subscription.unsubscribe()
-  }, [user?.id])
+    fetchPlaylists()
+  }, [user, authLoading])
 
   const handleCreatePlaylist = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -68,17 +60,59 @@ export function Component() {
       if (data) setPlaylists(prev => [data, ...prev])
       setNewPlaylistName('')
     } catch (e: any) {
-      alert(e.message || 'שגיאה ביצירת רשימת השמעה')
+      toast.error(e.message || 'שגיאה ביצירת רשימת השמעה')
     } finally {
       setIsCreating(false)
     }
   }
 
-  if (loading) {
+  const handleDeletePlaylist = async (playlistId: string) => {
+    if (!window.confirm('האם למחוק את רשימת ההשמעה? פעולה זו אינה הפיכה.')) {
+      return
+    }
+    try {
+      const { error } = await supabase.from('playlists').delete().match({ id: playlistId })
+      if (error) throw error
+      setPlaylists(prev => prev.filter(p => p.id !== playlistId))
+      toast.success('רשימת ההשמעה נמחקה.')
+    } catch (e: any) {
+      toast.error(e.message || 'שגיאה במחיקת רשימת ההשמעה.')
+    }
+  }
+
+  const handleStartEdit = (playlist: Playlist) => {
+    setEditingId(playlist.id)
+    setEditingName(playlist.name)
+  }
+
+  const handleCancelEdit = () => {
+    setEditingId(null)
+    setEditingName('')
+  }
+
+  const handleSaveEdit = async (playlistId: string) => {
+    if (!editingName.trim()) return
+    try {
+      const { data, error } = await supabase
+        .from('playlists')
+        .update({ name: editingName })
+        .eq('id', playlistId)
+        .select()
+        .single()
+      if (error) throw error
+      setPlaylists(prev => prev.map(p => p.id === playlistId ? data : p))
+      handleCancelEdit()
+      toast.success('שם רשימת ההשמעה עודכן.')
+    } catch (e: any) {
+      toast.error(e.message || 'שגיאה בעדכון שם הרשימה.')
+    }
+  }
+
+  if (loading || authLoading) {
     return <div className="p-6 text-center">טוען...</div>
   }
 
-  if (!user) {
+  if (!user && !authLoading) {
     return <div className="p-6 text-center">יש להתחבר כדי לראות את רשימות ההשמעה שלך.</div>
   }
 
@@ -105,12 +139,35 @@ export function Component() {
 
       <div className="space-y-3">
         {playlists.length > 0 ? (
-          playlists.map(playlist => (
-            <Link key={playlist.id} to={`/playlist/${playlist.id}`} className="flex items-center gap-4 p-4 bg-white border rounded-lg shadow-sm hover:bg-gray-50">
-              <Music className="w-6 h-6 text-blue-500" />
-              <span className="font-semibold">{playlist.name}</span>
-            </Link>
-          ))
+          playlists.map(playlist =>
+            editingId === playlist.id ? (
+              <div key={playlist.id} className="flex items-center gap-2 p-4 bg-white border rounded-lg shadow-sm">
+                <input
+                  type="text"
+                  value={editingName}
+                  onChange={(e) => setEditingName(e.target.value)}
+                  className="flex-grow p-2 border rounded-lg"
+                  autoFocus
+                />
+                <button onClick={() => handleSaveEdit(playlist.id)} className="p-2 text-green-600 hover:bg-green-50 rounded-full"><Check className="w-5 h-5" /></button>
+                <button onClick={handleCancelEdit} className="p-2 text-red-600 hover:bg-red-50 rounded-full"><CloseIcon className="w-5 h-5" /></button>
+              </div>
+            ) : (
+              <div key={playlist.id} className="flex items-center justify-between gap-4 p-4 bg-white border rounded-lg shadow-sm">
+                <Link to={`/playlist/${playlist.id}`} className="flex items-center gap-4 flex-grow hover:underline">
+                  <Music className="w-6 h-6 text-blue-500" />
+                  <span className="font-semibold">{playlist.name}</span>
+                </Link>
+                <div className="flex items-center gap-2">
+                  <button onClick={() => handleStartEdit(playlist)} className="p-2 text-gray-400 hover:text-blue-600 rounded-full hover:bg-blue-50">
+                    <Pencil className="w-5 h-5" />
+                  </button>
+                  <button onClick={() => handleDeletePlaylist(playlist.id)} className="p-2 text-gray-400 hover:text-red-600 rounded-full hover:bg-red-50">
+                    <Trash2 className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+            ))
         ) : (
           <p className="text-gray-500">עדיין לא יצרת רשימות השמעה.</p>
         )}

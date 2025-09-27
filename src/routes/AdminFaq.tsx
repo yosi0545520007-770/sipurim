@@ -1,5 +1,18 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import { toast } from 'react-hot-toast'
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { GripVertical } from 'lucide-react'
 
 type FaqItem = {
   id: string
@@ -7,6 +20,27 @@ type FaqItem = {
   answer: string
   is_published: boolean
   sort_order: number
+}
+
+function SortableFaqItem({ item, onEdit, onRemove }: { item: FaqItem, onEdit: () => void, onRemove: () => void }) {
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: item.id })
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  }
+
+  return (
+    <div ref={setNodeRef} style={style} className="p-3 flex items-center justify-between bg-white">
+      <div className="flex items-center gap-2">
+        <button {...attributes} {...listeners} className="cursor-grab p-2 text-gray-400"><GripVertical className="w-5 h-5" /></button>
+        <div className="font-medium">{item.question}</div>
+      </div>
+      <div className="flex gap-2">
+        <button className="px-3 py-1 rounded-lg border text-sm" onClick={onEdit}>עריכה</button>
+        <button className="px-3 py-1 rounded-lg border border-red-300 text-red-600 text-sm" onClick={onRemove}>מחיקה</button>
+      </div>
+    </div>
+  )
 }
 
 export function Component() {
@@ -62,11 +96,11 @@ export function Component() {
       setErr(null)
       const payload = { ...form, question: form.question.trim(), answer: form.answer.trim() }
       const { error } = editingId
-        ? await supabase.from('faq').update(payload).eq('id', editingId)
+        ? await supabase.from('faq').update(payload).eq('id', editingId) 
         : await supabase.from('faq').insert(payload)
 
       if (error) throw error
-      setMsg('הפריט נשמר בהצלחה')
+      toast.success('הפריט נשמר בהצלחה')
       setIsModalOpen(false)
       await loadFaq()
     } catch (e: any) {
@@ -79,10 +113,39 @@ export function Component() {
     try {
       setErr(null)
       await supabase.from('faq').delete().eq('id', id)
-      setMsg('השאלה נמחקה בהצלחה')
+      toast.success('השאלה נמחקה בהצלחה')
       await loadFaq()
     } catch (e: any) {
       setErr(e.message || 'שגיאה במחיקת השאלה')
+    }
+  }
+
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  )
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event
+    if (over && active.id !== over.id) {
+      const oldIndex = list.findIndex(item => item.id === active.id)
+      const newIndex = list.findIndex(item => item.id === over.id)
+      const newList = arrayMove(list, oldIndex, newIndex)
+      setList(newList) // Optimistic update
+
+      // Update sort_order in the database
+      const updates = newList.map((item, index) => ({
+        id: item.id,
+        sort_order: index,
+      }))
+
+      const { error } = await supabase.from('faq').upsert(updates)
+      if (error) {
+        toast.error('שגיאה בעדכון סדר השאלות.')
+        setList(list) // Revert on error
+      } else {
+        toast.success('סדר השאלות עודכן.')
+      }
     }
   }
 
@@ -99,18 +162,16 @@ export function Component() {
       {loading && <div>טוען...</div>}
 
       {!loading && (
-        <div className="divide-y rounded-2xl border bg-white">
-          {list.map(item => (
-            <div key={item.id} className="p-3 flex items-center justify-between">
-              <div className="font-medium">{item.question}</div>
-              <div className="flex gap-2">
-                <button className="px-3 py-1 rounded-lg border text-sm" onClick={() => startEdit(item)}>עריכה</button>
-                <button className="px-3 py-1 rounded-lg border border-red-300 text-red-600 text-sm" onClick={() => remove(item.id)}>מחיקה</button>
-              </div>
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <SortableContext items={list} strategy={verticalListSortingStrategy}>
+            <div className="divide-y rounded-2xl border bg-white overflow-hidden">
+              {list.map(item => (
+                <SortableFaqItem key={item.id} item={item} onEdit={() => startEdit(item)} onRemove={() => remove(item.id)} />
+              ))}
+              {list.length === 0 && <div className="p-4 text-gray-500">אין שאלות להצגה.</div>}
             </div>
-          ))}
-          {list.length === 0 && <div className="p-4 text-gray-500">אין שאלות להצגה.</div>}
-        </div>
+          </SortableContext>
+        </DndContext>
       )}
 
       {isModalOpen && (

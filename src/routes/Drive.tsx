@@ -92,13 +92,14 @@ export function Component() {
     return () => window.speechSynthesis?.cancel()
   }, [])
 
-  function playIndex(i: number) {
-    setCurrent(i)
-    if (order.length > 0 && order[i]) player.playQueue(order, i)
-  }
+  const playIndex = useCallback((idx: number) => {
+    if (order.length > 0 && order[idx]) {
+      player.playQueue(order, idx)
+    }
+  }, [order, player])
 
-  const next = useCallback(() => { if (order.length) playIndex((current + 1) % order.length) }, [current, order.length, playIndex])
-  const prev = useCallback(() => { if (order.length) playIndex((current - 1 + order.length) % order.length) }, [current, order.length, playIndex])
+  const next = useCallback(() => { if (order.length) playIndex((player.index + 1) % order.length) }, [player.index, order.length, playIndex])
+  const prev = useCallback(() => { if (order.length) playIndex((player.index - 1 + order.length) % order.length) }, [player.index, order.length, playIndex])
   const reshuffle = useCallback(() => { setOrder(prevOrder => shuffle(prevOrder)); setCurrent(0); player.pause() }, [player])
   useEffect(() => { player.setOnReshuffle(() => reshuffle) }, [player, reshuffle])
 

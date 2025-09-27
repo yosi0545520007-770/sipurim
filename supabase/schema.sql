@@ -1,4 +1,4 @@
-﻿-- Supabase schema & RLS (same as ׳‘׳’׳¨׳¡׳× Next)
+﻿﻿-- Supabase schema & RLS (same as ׳‘׳’׳¨׳¡׳× Next)
 create table if not exists public.profiles (
   id uuid primary key references auth.users on delete cascade,
   full_name text,
@@ -53,11 +53,12 @@ create table if not exists public.memorials (
 -- Ensure optional columns used by the app exist
 alter table if exists public.memorials add column if not exists last_name text;
 create table if not exists public.faq (
-  id bigint generated always as identity primary key,
+  id BIGSERIAL PRIMARY KEY,
   question text not null,
   answer text not null,
-  order_index int default 0,
-  created_at timestamptz default now()
+  is_published boolean default true,
+  sort_order integer default 0,
+  created_at timestamptz not null default now()
 );
 
 -- Tags and story-tags (many-to-many)
@@ -161,4 +162,3 @@ create policy if not exists "staff write settings" on public.settings for all us
 ) with check (
   exists(select 1 from public.profiles p where p.id = auth.uid() and p.role in ('admin','editor'))
 );
-

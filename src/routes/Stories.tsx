@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { usePlayer } from '@/components/PlayerProvider'
 import { useHeard } from '@/lib/heard'
-import { Heart, Loader2 } from 'lucide-react'
+import { Heart, Loader2, PlusCircle } from 'lucide-react'
+import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
-import type { User } from '@supabase/supabase-js'
+import { toast } from 'react-hot-toast'
+import { AddToPlaylistModal } from '@/components/AddToPlaylistModal'
+import { useAuth } from './useAuth'
 
 type Story = {
   id: string
@@ -23,7 +26,7 @@ type Category = { id: string; title: string }
 export function Component() {
   const player = usePlayer()
   const { isHeard } = useHeard()
-  const [user, setUser] = useState<User | null>(null)
+  const { user, loading: authLoading } = useAuth()
 
   const [items, setItems] = useState<Story[]>([])
   const [categories, setCategories] = useState<Category[]>([])
@@ -32,22 +35,12 @@ export function Component() {
   const [loading, setLoading] = useState<boolean>(true)
   const [err, setErr] = useState<string | null>(null)
   const PAGE_SIZE = 24
+  const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [hasMore, setHasMore] = useState(true)
+  const [storyToAdd, setStoryToAdd] = useState<string | null>(null)
 
   useEffect(() => {
-    const fetchUser = async () => {
-      const { data } = await supabase.auth.getUser()
-      setUser(data.user)
-    }
-    fetchUser()
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null)
-    })
-    return () => subscription.unsubscribe()
-  }, [])
-
-  useEffect(() => {
-    (async () => {
+    const fetchStories = async () => {
       try {
         setLoading(true); setErr(null)
         const { data: cats } = await supabase.from('categories').select('id,title').order('title')
@@ -64,19 +57,20 @@ export function Component() {
         if (error) throw error
         const list = (data || []) as Story[]
         setItems(list)
-        setHasMore(list.length >= PAGE_SIZE)
+        setHasMore(list.length === PAGE_SIZE)
       } catch (e: any) {
         setErr(e.message || 'שגיאה בטעינת סיפורים')
       } finally {
         setLoading(false)
       }
-    })()
-  }, [categoryFilter, user]) // Re-fetch when categoryFilter or user changes
+    }
+    fetchStories()
+  }, [categoryFilter, user])
 
   async function loadMore() {
     try {
-      // No need to set global loading to true, we'll show a specific loader
       const start = items.length
+      setIsLoadingMore(true)
 
       let rpcParams: any = { _limit: PAGE_SIZE, _offset: start }
       if (categoryFilter) {
@@ -92,13 +86,13 @@ export function Component() {
     } catch (e: any) {
       setErr(e.message || 'שגיאה בטעינת סיפורים')
     } finally {
-      setLoading(false)
+      setIsLoadingMore(false)
     }
   }
 
   const toggleFavorite = async (storyId: string, isFavorited: boolean) => {
     if (!user) {
-      alert('יש להתחבר כדי לסמן סיפורים אהובים.')
+      toast.error('יש להתחבר כדי לסמן סיפורים אהובים.')
       return
     }
 
@@ -114,14 +108,14 @@ export function Component() {
     } catch (error) {
       // Revert on error
       setItems(items.map(item => item.id === storyId ? { ...item, is_favorited: isFavorited } : item))
-      alert('שגיאה בעדכון מועדפים.')
+      toast.error('שגיאה בעדכון מועדפים.')
     }
   }
 
   // Filtering
   let visible = items
-  if (hideHeard) { // This filter is now applied on the already category-filtered items
-    visible = visible.filter(s => {
+  if (hideHeard) {
+    visible = items.filter(s => {
       const pg = player.getProgress(s.id)
       const doneByProgress = !!pg && pg.dur > 0 && pg.pos >= pg.dur - 2
       return !doneByProgress && !isHeard(s.id)
@@ -130,6 +124,12 @@ export function Component() {
 
   return (
     <section className="p-6 max-w-6xl mx-auto" dir="rtl">
+      {user && storyToAdd && (
+        <AddToPlaylistModal
+          storyId={storyToAdd}
+          onClose={() => setStoryToAdd(null)}
+        />
+      )}
       <div className="flex items-center gap-3 mb-4">
         <div className="flex items-center gap-2 flex-wrap justify-start w-full">
           {categories.length > 0 && (
@@ -156,21 +156,41 @@ export function Component() {
       </div>
 
       {err && <div className="bg-red-50 text-red-700 p-3 rounded mb-4">{err}</div>}
-      {loading && items.length === 0 && <div className="text-gray-500">טוען…</div>}
+      {(loading || authLoading) && items.length === 0 && (
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 9 }).map((_, i) => (
+            <div key={i} className="rounded-2xl border bg-white overflow-hidden shadow-sm">
+              <div className="w-full aspect-[16/9] bg-gray-200 animate-pulse"></div>
+              <div className="p-4 space-y-3">
+                <div className="h-5 bg-gray-200 rounded w-3/4 animate-pulse"></div>
+                <div className="space-y-2">
+                  <div className="h-3 bg-gray-200 rounded w-full animate-pulse"></div>
+                  <div className="h-3 bg-gray-200 rounded w-5/6 animate-pulse"></div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {visible.map(story => {
+        {visible.map((story, index) => {
           const img = story.image_url || ''
           const pg = player.getProgress(story.id)
           const started = !!pg && (pg.pos || 0) > 0
           const done = (!!pg && pg.dur > 0 && pg.pos >= pg.dur - 2) || isHeard(story.id)
 
           return (
-            <a
-              key={story.id}
-              href={`/story/${story.id}`}
-              className="relative block rounded-2xl border bg-white overflow-hidden shadow-sm transition-shadow hover:shadow-md"
+            <motion.div
+              key={story.id} // Use story.id for a stable key
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, delay: (index % PAGE_SIZE) * 0.05 }}
             >
+              <Link
+                to={`/story/${story.id}`}
+                className="relative block rounded-2xl border bg-white overflow-hidden shadow-sm transition-shadow hover:shadow-md h-full"
+              >
               <article>
                 {(done || started) && (
                   <span className={`absolute top-2 right-2 text-[11px] px-2 py-0.5 rounded-full z-10 ${done ? 'bg-green-600 text-white' : 'bg-blue-600 text-white'} animate-in fade-in zoom-in-95`}>
@@ -178,16 +198,28 @@ export function Component() {
                   </span>
                 )}
                 {user && (
-                  <button
-                    onClick={(e) => {
-                      e.preventDefault()
-                      e.stopPropagation()
-                      toggleFavorite(story.id, story.is_favorited)
-                    }}
-                    className="absolute top-2 left-2 z-10 p-1.5 rounded-full bg-white/70 backdrop-blur-sm"
-                  >
-                    <Heart className={`w-5 h-5 transition-colors ${story.is_favorited ? 'text-red-500 fill-red-500' : 'text-gray-500'}`} />
-                  </button>
+                  <>
+                    <button
+                      onClick={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        toggleFavorite(story.id, story.is_favorited)
+                      }}
+                      className="absolute top-2 left-2 z-10 p-1.5 rounded-full bg-white/70 backdrop-blur-sm"
+                    >
+                      <Heart className={`w-5 h-5 transition-colors ${story.is_favorited ? 'text-red-500 fill-red-500' : 'text-gray-500'}`} />
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.preventDefault()
+                        e.stopPropagation()
+                        setStoryToAdd(story.id)
+                      }}
+                      className="absolute top-12 left-2 z-10 p-1.5 rounded-full bg-white/70 backdrop-blur-sm"
+                    >
+                      <PlusCircle className="w-5 h-5 text-gray-500 hover:text-blue-600" />
+                    </button>
+                  </>
                 )}
 
                 <div className="relative w-full aspect-[16/9] overflow-hidden bg-gray-100 group">
@@ -218,25 +250,31 @@ export function Component() {
                   {story.excerpt && <p className="text-sm text-gray-600 line-clamp-3">{story.excerpt}</p>}
                 </div>
               </article>
-            </a>
+              </Link>
+            </motion.div>
           )
         })}
       </div>
-
-      {hasMore && (
-        <div className="mt-6 text-center">
-          <button onClick={loadMore} disabled={loading} className="px-4 py-2 rounded-lg border text-sm disabled:opacity-50">
-            טען עוד
-          </button>
-        </div>
-      )}
-      {loading && items.length > 0 && (
+      
+      {/* Infinite Scroll Trigger */}
+      {isLoadingMore && (
         <div className="mt-6 text-center flex justify-center items-center gap-2 text-gray-500">
           <Loader2 className="w-5 h-5 animate-spin" />
           <span>טוען סיפורים נוספים...</span>
         </div>
       )}
-      {/* spacer handled by PlayerProvider bar */}
+
+      {/* This empty div is the trigger for the IntersectionObserver */}
+      <div
+        ref={useCallback(node => {
+          if (isLoadingMore || !hasMore) return;
+          const observer = new IntersectionObserver(entries => {
+            if (entries[0].isIntersecting) { loadMore(); }
+          });
+          if (node) observer.observe(node);
+          return () => { if (node) observer.unobserve(node); };
+        }, [isLoadingMore, hasMore])}
+      />
     </section>
   )
 }

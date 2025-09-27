@@ -4,6 +4,7 @@ import AudioPlayer, { RHAP_UI } from 'react-h5-audio-player'
 import 'react-h5-audio-player/lib/styles.css'
 import { SeriesModal } from './SeriesModal'
 import { List } from 'lucide-react'
+import { Toaster, toast } from 'react-hot-toast'
 
 type Track = { id: string; title: string; audio_url: string; series_id?: string | null; series_title?: string | null }
 
@@ -92,8 +93,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const playIndex = useCallback((i: number) => {
-    setIndex(Math.max(0, Math.min(i, queue.length - 1)));
-  }, [queue.length])
+    const newIndex = Math.max(0, Math.min(i, queue.length - 1))
+    // Directly call playQueue which handles setting state and starting playback
+    if (queue.length > 0 && queue[newIndex]) playQueue(queue, newIndex)
+  }, [queue, playQueue])
 
   const pause = useCallback(() => {
     playerRef.current?.audio.current?.pause()
@@ -161,6 +164,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <PlayerContext.Provider value={value}>
+      <Toaster position="bottom-center" />
       <style>{`
         html {
           overflow-y: scroll;
@@ -240,9 +244,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
               </div>
             }
             showSkipControls={true}
-            showJumpControls={true}
-            onClickPrevious={queue.length > 1 ? prev : undefined}
-            onClickNext={next}
+            showJumpControls={false} // We are overriding these with custom controls for better labels
+            onClickPrevious={queue.length > 1 ? prev : undefined} // Still used by media keys
+            onClickNext={next} // Still used by media keys
             onEnded={next}
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
@@ -265,11 +269,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
               RHAP_UI.DURATION,
             ]}
             customControlsSection={[
-              <button key="share" onClick={() => { try { if ((navigator as any).share) { (navigator as any).share({ title: current.title, url: window.location.href }).catch(()=>{}) } else if (navigator.clipboard) { navigator.clipboard.writeText(window.location.href).then(()=>alert('הקישור הועתק')) } } catch {} }} className="rhap_button-clear" aria-label="שיתוף">
+              <button key="share" onClick={() => { try { if ((navigator as any).share) { (navigator as any).share({ title: current.title, url: window.location.href }).catch(()=>{}) } else if (navigator.clipboard) { navigator.clipboard.writeText(window.location.href).then(()=>toast.success('הקישור הועתק')) } } catch {} }} className="rhap_button-clear" aria-label={`שתף את הסיפור: ${current.title}`}>
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98"/><path d="M15.41 6.51L8.59 10.49"/></svg>
               </button>,
               (current.series_id && current.series_title) ? (
-                <button key="series-list" onClick={() => openSeriesModal(current.series_id!, current.series_title!)} className="rhap_button-clear" aria-label="פרקי הסדרה">
+                <button key="series-list" onClick={() => openSeriesModal(current.series_id!, current.series_title!)} className="rhap_button-clear" aria-label={`הצג את כל פרקי הסדרה: ${current.series_title}`}>
                   <List className="w-5 h-5" />
                 </button>
               ) : (onReshuffle && queue.length > 1) ? (
@@ -278,11 +282,18 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
                   <List className="w-5 h-5" />
                 </button>
               ) : <div key="series-list-placeholder" className="w-5" />,
-              onReshuffle ? <button key="shuffle" onClick={onReshuffle} className="rhap_button-clear" aria-label="ערבוב">
+              onReshuffle ? <button key="shuffle" onClick={onReshuffle} className="rhap_button-clear" aria-label="ערבב רשימת השמעה">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.8-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.4c1.3 0 2.5.6 3.3 1.7l6.1 8.6c.8 1.1 2 1.7 3.3 1.7H22"/><path d="m18 22-4-4 4-4"/></svg>
               </button> : <div key="shuffle-placeholder" className="w-5" />,
+              // Custom implementation of main controls for better aria-labels
+              <button aria-label="הסיפור הקודם" className="rhap_button-clear rhap_main-controls-button rhap_skip-button" type="button" onClick={prev} disabled={queue.length <= 1}>
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+              </button>,
               RHAP_UI.MAIN_CONTROLS,
-              canCast ? <button key="cast" onClick={async () => { try { await playerRef.current?.audio.current?.remote.prompt() } catch(e) { console.error(e) } }} className="rhap_button-clear" aria-label="שיקוף">
+              <button aria-label="הסיפור הבא" className="rhap_button-clear rhap_main-controls-button rhap_skip-button" type="button" onClick={next}>
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+              </button>,
+              canCast ? <button key="cast" onClick={async () => { try { await playerRef.current?.audio.current?.remote.prompt() } catch(e) { console.error(e) } }} className="rhap_button-clear" aria-label="העבר ניגון למכשיר אחר (Cast)">
                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 9 9"/><path d="M2 17a4 4 0 0 1 4 4"/><line x1="2" x2="2.01" y1="22" y2="22"/></svg>
               </button> : <div key="cast-placeholder" className="w-5" />,
               <button key="close" onClick={closePlayer} className="rhap_button-clear" aria-label="סגור נגן">

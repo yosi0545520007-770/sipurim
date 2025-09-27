@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 
-type Faq = { id: string; question: string; answer: string; sort_order: number }
+type Faq = { id: string; question: string; answer: string }
 
 export function Component() {
   const [list, setList] = useState<Faq[]>([])
@@ -14,12 +14,11 @@ export function Component() {
         setLoading(true)
         const { data, error } = await supabase
           .from('faq')
-          .select('id,question,answer,sort_order,is_published')
+          .select('id,question,answer')
           .eq('is_published', true)
           .order('sort_order', { ascending: true })
-          .order('created_at', { ascending: true })
         if (error) throw error
-        const mapped = (data || []).map(({ id, question, answer, sort_order }) => ({ id, question, answer, sort_order }))
+        const mapped = (data || []).map(({ id, question, answer }) => ({ id, question, answer }))
         setList(mapped)
       } catch (e: any) {
         setErr(e.message || 'שגיאה בטעינה')

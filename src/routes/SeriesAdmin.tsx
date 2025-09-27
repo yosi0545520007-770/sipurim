@@ -1,7 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
-import { ChevronDown, ChevronUp } from 'lucide-react'
+import { ChevronDown, ChevronUp, ImageIcon, GripVertical } from 'lucide-react'
+import { toast } from 'react-hot-toast'
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core'
+import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { HDate } from '@hebcal/core'
 
 function isValidDate(d: any): d is Date {
@@ -39,6 +51,23 @@ type Story = {
   id: string
   title: string
   series_order: number | null
+}
+
+function SortableStoryItem({ story }: { story: Story }) {
+  const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: story.id })
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  }
+
+  return (
+    <li ref={setNodeRef} style={style} className="py-2 text-sm flex items-center gap-2">
+      <button {...attributes} {...listeners} className="cursor-grab p-1 text-gray-400">
+        <GripVertical className="w-5 h-5" />
+      </button>
+      <span>{story.title}</span>
+    </li>
+  )
 }
 
 export function Component() {
@@ -132,6 +161,35 @@ export function Component() {
     }
   }
 
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  )
+
+  const handleDragEnd = async (event: DragEndEvent, seriesId: string) => {
+    const { active, over } = event
+    if (over && active.id !== over.id) {
+      const seriesIndex = list.findIndex(s => s.id === seriesId)
+      if (seriesIndex === -1) return
+
+      const oldStoryIndex = list[seriesIndex].stories.findIndex(story => story.id === active.id)
+      const newStoryIndex = list[seriesIndex].stories.findIndex(story => story.id === over.id)
+
+      const reorderedStories = arrayMove(list[seriesIndex].stories, oldStoryIndex, newStoryIndex)
+
+      // Optimistic UI update
+      const newList = [...list]
+      newList[seriesIndex] = { ...newList[seriesIndex], stories: reorderedStories }
+      setList(newList)
+
+      // Update database
+      const updates = reorderedStories.map((story, index) => ({ id: story.id, series_order: index }))
+      const { error } = await supabase.from('stories').upsert(updates)
+
+      if (error) toast.error('שגיאה בעדכון סדר הפרקים.')
+    }
+  }
+
   return (
     <section className="p-6 space-y-6" dir="rtl">
       <div className="flex items-center justify-between">
@@ -152,7 +210,16 @@ export function Component() {
             <div key={series.id} className="rounded-xl border bg-white">
               <div className="flex items-center justify-between p-3 cursor-pointer" onClick={() => toggleSeries(series.id)}>
                 <div className="flex items-center gap-2">
-                  <span className="font-bold">{series.title}</span>
+                  {series.cover_url ? (
+                    <img src={series.cover_url} alt={series.title} className="w-12 h-8 rounded object-cover" />
+                  ) : (
+                    <div className="w-12 h-8 rounded bg-gray-100 flex items-center justify-center text-gray-400">
+                      <ImageIcon className="w-4 h-4" />
+                    </div>
+                  )}
+                  <Link to={`/series/${series.id}`} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="font-bold hover:underline flex-1">
+                    {series.title}
+                  </Link>
                   <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
                     {series.stories.length} פרקים
                   </span>
@@ -167,11 +234,15 @@ export function Component() {
               {openSeries.has(series.id) && (
                 <div className="border-t px-3 pb-3">
                   {series.stories.length > 0 ? (
-                    <ul className="divide-y">
-                      {series.stories.sort((a, b) => (a.series_order || 999) - (b.series_order || 999)).map(story => (
-                        <li key={story.id} className="py-2 text-sm">{story.title}</li>
-                      ))}
-                    </ul>
+                    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(e) => handleDragEnd(e, series.id)}>
+                      <SortableContext items={series.stories.map(s => s.id)} strategy={verticalListSortingStrategy}>
+                        <ul className="divide-y">
+                          {series.stories.sort((a, b) => (a.series_order || 999) - (b.series_order || 999)).map(story => (
+                            <SortableStoryItem key={story.id} story={story} />
+                          ))}
+                        </ul>
+                      </SortableContext>
+                    </DndContext>
                   ) : (
                     <div className="py-3 text-sm text-gray-500">אין פרקים בסדרה זו.</div>
                   )}
